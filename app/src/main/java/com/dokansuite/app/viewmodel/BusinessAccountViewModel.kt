@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -357,8 +358,7 @@ object BusinessDateUtils {
     }
 
     fun calculateAllTimeCash(
-        entries: List<DailyBusinessEntryEntity>,
-        transactions: List<com.dokansuite.app.data.TransactionEntity>
+        entries: List<DailyBusinessEntryEntity>
     ): AllTimeCashSummary {
         data class CashEvent(
             val timestamp: Long,
@@ -371,11 +371,6 @@ object BusinessDateUtils {
         val events = mutableListOf<CashEvent>()
         for (e in entries) {
             events.add(CashEvent(e.dateMillis, e.id, e.entryType, e.amountTaka, e.note))
-        }
-        for (tx in transactions) {
-            if (tx.type == "PAYMENT") {
-                events.add(CashEvent(tx.dateMillis, tx.id, "PAYMENT", tx.amountTaka, tx.note))
-            }
         }
         events.sortWith(compareBy<CashEvent> { it.timestamp }.thenBy { it.id })
 
@@ -404,10 +399,6 @@ object BusinessDateUtils {
                     investmentCashPool += ev.amount
                 }
                 "SALES" -> {
-                    totalSales += ev.amount
-                    salesCashPool += ev.amount
-                }
-                "PAYMENT" -> {
                     totalSales += ev.amount
                     salesCashPool += ev.amount
                 }
@@ -457,15 +448,12 @@ class BusinessAccountViewModel(application: Application) : AndroidViewModel(appl
     private val database = DokanDatabase.getDatabase(application)
     private val dailyBusinessDao = database.dailyBusinessDao()
     private val monthlyStockDao = database.monthlyStockDao()
-    private val transactionDao = database.transactionDao()
 
-    val allTimeCashSummary: StateFlow<AllTimeCashSummary> = combine(
-        dailyBusinessDao.getAllEntriesFlow(),
-        transactionDao.getAllTransactionsFlow()
-    ) { entries, txs ->
-        BusinessDateUtils.calculateAllTimeCash(entries, txs)
-    }.flowOn(Dispatchers.Default)
-     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AllTimeCashSummary())
+    val allTimeCashSummary: StateFlow<AllTimeCashSummary> = dailyBusinessDao.getAllEntriesFlow()
+        .map { entries ->
+            BusinessDateUtils.calculateAllTimeCash(entries)
+        }.flowOn(Dispatchers.Default)
+         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AllTimeCashSummary())
 
     fun setOpeningCashBalance(amount: Long, onComplete: () -> Unit = {}) {
         viewModelScope.launch(Dispatchers.IO) {

@@ -156,7 +156,6 @@ class DatabaseSeeder(private val database: DokanDatabase) {
                             )
                         )
                         customerDueMap[cId] = currentDue - payAmt
-                        cashInHand += payAmt
                     }
                 }
 
@@ -255,8 +254,7 @@ class DatabaseSeeder(private val database: DokanDatabase) {
 
             // Final Verification Check
             val allEntries = dailyBusinessDao.getAllEntries()
-            val allTxs = transactionDao.getAllTransactions()
-            resultSummary = BusinessDateUtils.calculateAllTimeCash(allEntries, allTxs)
+            resultSummary = BusinessDateUtils.calculateAllTimeCash(allEntries)
         }
 
         return DummyGenerationResult(

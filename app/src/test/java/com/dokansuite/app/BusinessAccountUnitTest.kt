@@ -132,12 +132,9 @@ class BusinessAccountUnitTest {
             DailyBusinessEntryEntity(dateMillis = 5000L, entryType = "CASH_OUT", amountTaka = 5000L),
             DailyBusinessEntryEntity(dateMillis = 6000L, entryType = "SUPPLIER_PAYMENT", amountTaka = 3000L)
         )
-        val transactions = listOf(
-            com.dokansuite.app.data.TransactionEntity(id = 1L, customerId = 1L, type = "PAYMENT", amountTaka = 4000L)
-        )
 
-        val allTimeCash = BusinessDateUtils.calculateAllTimeCash(entries, transactions)
-        assertEquals(34000L, allTimeCash.cashInHand)
+        val allTimeCash = BusinessDateUtils.calculateAllTimeCash(entries)
+        assertEquals(30000L, allTimeCash.cashInHand)
         assertEquals(50000L, allTimeCash.totalMoneyAdded)
         assertEquals(5000L, allTimeCash.totalMoneyWithdrawn)
     }
@@ -154,7 +151,7 @@ class BusinessAccountUnitTest {
             DailyBusinessEntryEntity(id = 7L, dateMillis = 6001L, entryType = "PURCHASE", amountTaka = 5000L)
         )
 
-        val summary = BusinessDateUtils.calculateAllTimeCash(entries, emptyList())
+        val summary = BusinessDateUtils.calculateAllTimeCash(entries)
 
         assertEquals(16000L, summary.totalMoneyAdded)
         assertEquals(23000L, summary.totalPurchases)
