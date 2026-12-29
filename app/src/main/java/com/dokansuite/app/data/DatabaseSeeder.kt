@@ -260,8 +260,7 @@ class DatabaseSeeder(private val database: DokanDatabase) {
 
             // Final Verification Check
             val allEntries = dailyBusinessDao.getAllEntries()
-            val allTransactions = transactionDao.getAllTransactions()
-            resultSummary = BusinessDateUtils.calculateAllTimeCash(allEntries, allTransactions)
+            resultSummary = BusinessDateUtils.calculateAllTimeCash(allEntries)
         }
 
         val expectedBalance = resultSummary.totalMoneyAdded + resultSummary.totalSales -

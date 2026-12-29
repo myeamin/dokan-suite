@@ -140,18 +140,29 @@ class BusinessAccountUnitTest {
     }
 
     @Test
-    fun testCalculateAllTimeCash_includesCustomerPaymentTransactions() {
+    fun testCalculateAllTimeCash_excludesCustomerPaymentTransactions() {
         val entries = listOf(
             DailyBusinessEntryEntity(dateMillis = 1000L, entryType = "CASH_IN", amountTaka = 10000L, note = "প্রারম্ভিক নগদ"),
             DailyBusinessEntryEntity(dateMillis = 2000L, entryType = "PURCHASE", amountTaka = 5000L)
         )
-        val customerTransactions = listOf(
-            com.dokansuite.app.data.TransactionEntity(id = 1L, customerId = 1L, type = "DUE", amountTaka = 2000L, dateMillis = 1500L),
-            com.dokansuite.app.data.TransactionEntity(id = 2L, customerId = 1L, type = "PAYMENT", amountTaka = 1500L, dateMillis = 2500L)
-        )
 
-        val summary = BusinessDateUtils.calculateAllTimeCash(entries, customerTransactions)
-        assertEquals(6500L, summary.cashInHand)
+        val summary = BusinessDateUtils.calculateAllTimeCash(entries)
+        assertEquals(5000L, summary.cashInHand)
+        assertEquals(0L, summary.totalSales)
+    }
+
+    @Test
+    fun testCustomerPaymentsCannotAffectHishabTotals() {
+        // Adding customer DUE or PAYMENT transactions (e.g. ৳20 বাকি, ৳10 জমা) without daily business entries
+        // must not affect total sales (মোট বিক্রি) or cash in hand (হাতে নগদ) in হিসাব totals.
+        val entries = emptyList<DailyBusinessEntryEntity>()
+        val allTimeCash = BusinessDateUtils.calculateAllTimeCash(entries)
+        val summary = BusinessDateUtils.calculateSummary(entries, null)
+
+        assertEquals(0L, allTimeCash.totalSales)
+        assertEquals(0L, allTimeCash.cashInHand)
+        assertEquals(0L, summary.totalSales)
+        assertEquals(0L, summary.cashDifference)
     }
 
     @Test
