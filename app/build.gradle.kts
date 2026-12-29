@@ -38,16 +38,16 @@ android {
         compose = true
         buildConfig = true
     }
-    sourceSets {
+   /* sourceSets {
         getByName("androidTest") {
             assets.directories.add("$projectDir/schemas")
         }
-    }
+    }*/
 }
 
-ksp {
+/*ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
-}
+}*/
 
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
