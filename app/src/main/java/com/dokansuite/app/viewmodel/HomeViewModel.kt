@@ -73,7 +73,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun addCustomer(name: String, onComplete: () -> Unit = {}) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             customerDao.insertCustomer(CustomerEntity(name = name.trim()))
             onComplete()
         }

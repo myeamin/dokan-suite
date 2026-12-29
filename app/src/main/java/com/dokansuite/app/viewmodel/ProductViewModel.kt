@@ -57,7 +57,7 @@ class ProductViewModel(application: Application) : AndroidViewModel(application)
     fun addCustomUnit(unitName: String, onAdded: (String) -> Unit = {}) {
         val trimmed = unitName.trim()
         if (trimmed.isBlank()) return
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             settingsRepository.addCustomUnit(trimmed)
             onAdded(trimmed)
         }
@@ -73,7 +73,7 @@ class ProductViewModel(application: Application) : AndroidViewModel(application)
 
     fun saveProduct(id: Long = 0L, name: String, unitPriceTaka: Long, stockQuantity: Double, unitType: String, onComplete: () -> Unit) {
         if (name.isBlank() || unitPriceTaka < 0) return
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val product = ProductEntity(
                 id = id,
                 name = name.trim(),
@@ -91,7 +91,7 @@ class ProductViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun deleteProduct(product: ProductEntity, onComplete: () -> Unit = {}) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             productDao.deleteProduct(product)
             onComplete()
         }

@@ -333,4 +333,113 @@ class BackupRestoreTest {
         assertEquals(initialSummary.totalReceivable, restoredSummary.totalReceivable)
         assertEquals(initialSummary.totalPayable, restoredSummary.totalPayable)
     }
+
+    @Test
+    fun testRemoveDummyData_preservesDummyCustomer_whenRealTransactionIsAdded() = runBlocking {
+        val seeder = DatabaseSeeder(database)
+        seeder.populateDummyData()
+
+        val dummyCustomers = database.customerDao().getAllCustomers().filter { it.isDummy }
+        assertTrue(dummyCustomers.isNotEmpty())
+        val targetDummyCustomer = dummyCustomers.first()
+
+        // Add a real (non-dummy) transaction under this dummy customer
+        database.transactionDao().insertTransaction(
+            TransactionEntity(
+                customerId = targetDummyCustomer.id,
+                type = "PAYMENT",
+                amountTaka = 500L,
+                isDummy = false
+            )
+        )
+
+        seeder.removeDummyData()
+
+        // The customer and the real transaction must be preserved
+        val remainingCustomers = database.customerDao().getAllCustomers()
+        assertTrue(remainingCustomers.any { it.id == targetDummyCustomer.id })
+
+        val remainingTx = database.transactionDao().getAllTransactions()
+        assertEquals(1, remainingTx.size)
+        assertEquals(500L, remainingTx[0].amountTaka)
+        assertFalse(remainingTx[0].isDummy)
+    }
+
+    @Test
+    fun testDatabaseSeeder_noFutureTimestamps_nonNegativeCashAndStock_andMatchesHishabScreen() = runBlocking {
+        val seeder = DatabaseSeeder(database)
+        val result = seeder.populateDummyData()
+
+        assertTrue("matchesHishabScreen must be true", result.matchesHishabScreen)
+        assertTrue("cashInHand must be non-negative", result.cashInHand >= 0L)
+
+        val now = System.currentTimeMillis()
+        val allEntries = database.dailyBusinessDao().getAllEntries()
+        for (e in allEntries) {
+            assertTrue("Entry timestamp ${e.dateMillis} must not be in the future relative to $now", e.dateMillis <= now)
+        }
+
+        val allProducts = database.productDao().getAllProducts()
+        for (p in allProducts) {
+            assertTrue("Product stock ${p.stockQuantity} must not be negative", p.stockQuantity >= 0.0)
+        }
+    }
+
+    @Test
+    fun testParseAndValidateBackup_validations() {
+        // Empty JSON object {} must be rejected
+        val emptyResult = backupRepository.parseAndValidateBackup("{}")
+        assertTrue(emptyResult.isFailure)
+
+        // Missing required keys must be rejected
+        val missingVersionResult = backupRepository.parseAndValidateBackup("""{"exportDateMillis": 1000}""")
+        assertTrue(missingVersionResult.isFailure)
+
+        val missingDateResult = backupRepository.parseAndValidateBackup("""{"formatVersion": 3}""")
+        assertTrue(missingDateResult.isFailure)
+
+        // Record counts mismatch must be rejected
+        val mismatchJson = """
+            {
+              "formatVersion": 3,
+              "exportDateMillis": 1700000000000,
+              "recordCounts": {
+                "customersCount": 5,
+                "transactionsCount": 0,
+                "productsCount": 0,
+                "purchaseListsCount": 0,
+                "purchaseListItemsCount": 0,
+                "dailyBusinessEntriesCount": 0,
+                "monthlyStocksCount": 0
+              },
+              "customers": []
+            }
+        """.trimIndent()
+        val mismatchResult = backupRepository.parseAndValidateBackup(mismatchJson)
+        assertTrue(mismatchResult.isFailure)
+
+        // Genuine backup must pass
+        val genuineJson = """
+            {
+              "formatVersion": 3,
+              "exportDateMillis": 1700000000000,
+              "exportDateFormatted": "2023-11-14 22:13:20",
+              "recordCounts": {
+                "customersCount": 1,
+                "transactionsCount": 0,
+                "productsCount": 0,
+                "purchaseListsCount": 0,
+                "purchaseListItemsCount": 0,
+                "dailyBusinessEntriesCount": 0,
+                "monthlyStocksCount": 0
+              },
+              "customers": [
+                { "id": 1, "name": "রহিম ভাই", "createdAt": 1700000000000 }
+              ]
+            }
+        """.trimIndent()
+        val genuineResult = backupRepository.parseAndValidateBackup(genuineJson)
+        assertTrue(genuineResult.isSuccess)
+        assertEquals(1, genuineResult.getOrThrow().customers.size)
+    }
 }

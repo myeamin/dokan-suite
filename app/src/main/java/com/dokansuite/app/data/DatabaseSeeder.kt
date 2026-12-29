@@ -81,7 +81,7 @@ class DatabaseSeeder(private val database: DokanDatabase) {
             var cashInHand = 0L
 
             // --- DAY 1 (90 days ago, 9:00 AM) ---
-            val day1Time = startMillis + (9 * 3600_000L)
+            val day1Time = minOf(startMillis + (9 * 3600_000L), now)
 
             // CASH_IN ৳15,000
             dailyBusinessDao.insertEntry(
@@ -96,9 +96,10 @@ class DatabaseSeeder(private val database: DokanDatabase) {
             cashInHand += 15000L
 
             // PURCHASE ৳15,000
+            val initialPurTime = minOf(day1Time + 1800_000L, now)
             dailyBusinessDao.insertEntry(
                 DailyBusinessEntryEntity(
-                    dateMillis = day1Time + 1800_000L, // 9:30 AM
+                    dateMillis = initialPurTime,
                     entryType = "PURCHASE",
                     amountTaka = 15000L,
                     note = "দোকানের প্রারম্ভিক স্টক ক্রয়",
@@ -124,19 +125,24 @@ class DatabaseSeeder(private val database: DokanDatabase) {
                     set(Calendar.MILLISECOND, 0)
                 }.timeInMillis
 
-                // 1. Owner Withdrawals (2-3 per month)
-                if ((d == 15 || d == 42 || d == 70) && cashInHand >= 2000L) {
-                    val outTime = dayStartMillis + (4 * 3600_000L)
-                    dailyBusinessDao.insertEntry(
-                        DailyBusinessEntryEntity(
-                            dateMillis = outTime,
-                            entryType = "CASH_OUT",
-                            amountTaka = 2000L,
-                            note = "মালিকের ব্যক্তিগত উত্তোলন",
-                            isDummy = true
+                if (dayStartMillis > now) break
+
+                // 1. Regular Owner Withdrawals (weekly or when cashInHand accumulates)
+                if ((d % 7 == 0 || cashInHand > 8000L) && cashInHand >= 2000L) {
+                    val withdrawAmt = minOf(cashInHand - 1000L, 1500L + random.nextInt(3) * 500L)
+                    if (withdrawAmt > 0L) {
+                        val outTime = minOf(dayStartMillis + (4 * 3600_000L), now)
+                        dailyBusinessDao.insertEntry(
+                            DailyBusinessEntryEntity(
+                                dateMillis = outTime,
+                                entryType = "CASH_OUT",
+                                amountTaka = withdrawAmt,
+                                note = "মালিকের ব্যক্তিগত উত্তোলন",
+                                isDummy = true
+                            )
                         )
-                    )
-                    cashInHand -= 2000L
+                        cashInHand -= withdrawAmt
+                    }
                 }
 
                 // 2. Customer Due Payments
@@ -144,7 +150,7 @@ class DatabaseSeeder(private val database: DokanDatabase) {
                     val currentDue = customerDueMap[cId] ?: 0L
                     if (currentDue > 0L && random.nextInt(100) < 30) {
                         val payAmt = minOf(currentDue, (100L + random.nextInt(5) * 100L))
-                        val payTime = dayStartMillis + ((6 + random.nextInt(6)) * 3600_000L)
+                        val payTime = minOf(dayStartMillis + ((6 + random.nextInt(6)) * 3600_000L), now)
                         transactionDao.insertTransaction(
                             TransactionEntity(
                                 customerId = cId,
@@ -164,7 +170,7 @@ class DatabaseSeeder(private val database: DokanDatabase) {
                     // Occasionally add own money (CASH_IN)
                     if (random.nextInt(100) < 25) {
                         val ownAmt = if (random.nextBoolean()) 1000L else 1500L
-                        val cashInTime = dayStartMillis + (2 * 3600_000L)
+                        val cashInTime = minOf(dayStartMillis + (2 * 3600_000L), now)
                         dailyBusinessDao.insertEntry(
                             DailyBusinessEntryEntity(
                                 dateMillis = cashInTime,
@@ -180,7 +186,7 @@ class DatabaseSeeder(private val database: DokanDatabase) {
                     if (cashInHand >= 1500L) {
                         val purAmt = minOf(cashInHand - 300L, (2000L + random.nextInt(5) * 500L))
                         if (purAmt > 0L) {
-                            val purTime = dayStartMillis + (3 * 3600_000L)
+                            val purTime = minOf(dayStartMillis + (3 * 3600_000L), now)
                             dailyBusinessDao.insertEntry(
                                 DailyBusinessEntryEntity(
                                     dateMillis = purTime,
@@ -204,7 +210,7 @@ class DatabaseSeeder(private val database: DokanDatabase) {
                 val numSales = if (isFriday) 6 + random.nextInt(4) else 3 + random.nextInt(5)
                 for (s in 0 until numSales) {
                     val hourOffset = 8 + (s * 13 / maxOf(1, numSales))
-                    val saleTime = dayStartMillis + (hourOffset * 3600_000L) + (random.nextInt(50) * 60_000L)
+                    val saleTime = minOf(dayStartMillis + (hourOffset * 3600_000L) + (random.nextInt(50) * 60_000L), now)
                     val saleAmount = (50L + random.nextInt(15) * 50L)
 
                     val isCredit = random.nextInt(100) < 10
@@ -254,8 +260,15 @@ class DatabaseSeeder(private val database: DokanDatabase) {
 
             // Final Verification Check
             val allEntries = dailyBusinessDao.getAllEntries()
-            resultSummary = BusinessDateUtils.calculateAllTimeCash(allEntries)
+            val allTransactions = transactionDao.getAllTransactions()
+            resultSummary = BusinessDateUtils.calculateAllTimeCash(allEntries, allTransactions)
         }
+
+        val expectedBalance = resultSummary.totalMoneyAdded + resultSummary.totalSales -
+                resultSummary.totalPurchases - resultSummary.totalMoneyWithdrawn -
+                resultSummary.totalOldExpensesAndPayments
+
+        val matches = (resultSummary.cashInHand == expectedBalance) && (resultSummary.cashInHand >= 0L)
 
         return DummyGenerationResult(
             totalInvestment = resultSummary.totalMoneyAdded,
@@ -263,14 +276,17 @@ class DatabaseSeeder(private val database: DokanDatabase) {
             totalSales = resultSummary.totalSales,
             totalWithdrawals = resultSummary.totalMoneyWithdrawn,
             cashInHand = resultSummary.cashInHand,
-            matchesHishabScreen = true
+            matchesHishabScreen = matches
         )
     }
 
     suspend fun removeDummyData() {
         database.withTransaction {
             database.transactionDao().deleteDummyTransactions()
+            database.customerDao().unmarkDummyCustomersWithRealTransactions()
             database.customerDao().deleteDummyCustomers()
+            database.purchaseListDao().deleteDummyPurchaseListItems()
+            database.purchaseListDao().unmarkDummyPurchaseListsWithRealItems()
             database.purchaseListDao().deleteDummyPurchaseLists()
             database.productDao().deleteDummyProducts()
             database.dailyBusinessDao().deleteDummyEntries()

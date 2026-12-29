@@ -78,7 +78,7 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
         MonthlyStockEntity::class
     ],
     version = 7,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class DokanDatabase : RoomDatabase() {
     abstract fun customerDao(): CustomerDao

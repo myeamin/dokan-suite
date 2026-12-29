@@ -7,6 +7,7 @@ import com.dokansuite.app.BanglaUtils
 import com.dokansuite.app.data.DailyBusinessEntryEntity
 import com.dokansuite.app.data.DokanDatabase
 import com.dokansuite.app.data.MonthlyStockEntity
+import com.dokansuite.app.data.TransactionEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -358,7 +359,8 @@ object BusinessDateUtils {
     }
 
     fun calculateAllTimeCash(
-        entries: List<DailyBusinessEntryEntity>
+        entries: List<DailyBusinessEntryEntity>,
+        transactions: List<TransactionEntity> = emptyList()
     ): AllTimeCashSummary {
         data class CashEvent(
             val timestamp: Long,
@@ -372,6 +374,11 @@ object BusinessDateUtils {
         for (e in entries) {
             events.add(CashEvent(e.dateMillis, e.id, e.entryType, e.amountTaka, e.note))
         }
+        for (t in transactions) {
+            if (t.type == "PAYMENT") {
+                events.add(CashEvent(t.dateMillis, t.id, "CUSTOMER_PAYMENT", t.amountTaka, t.note))
+            }
+        }
         events.sortWith(compareBy<CashEvent> { it.timestamp }.thenBy { it.id })
 
         var totalMoneyAdded = 0L
@@ -384,7 +391,9 @@ object BusinessDateUtils {
 
         val cashInEntries = events.filter { it.type == "CASH_IN" }
         if (cashInEntries.isNotEmpty()) {
-            val openingEntry = cashInEntries.find { it.note?.contains("প্রারম্ভিক") == true } ?: cashInEntries.first()
+            val openingEntry = cashInEntries.find { it.note?.contains("প্রারম্ভিক") == true }
+                ?: cashInEntries.minWithOrNull(compareBy<CashEvent> { it.timestamp }.thenBy { it.id })
+                ?: cashInEntries.first()
             openingCash = openingEntry.amount
             totalMoneyAdded = cashInEntries.sumOf { it.amount }
             additionalMoneyAdded = totalMoneyAdded - openingCash
@@ -398,7 +407,7 @@ object BusinessDateUtils {
                 "CASH_IN" -> {
                     investmentCashPool += ev.amount
                 }
-                "SALES" -> {
+                "SALES", "CUSTOMER_PAYMENT" -> {
                     totalSales += ev.amount
                     salesCashPool += ev.amount
                 }
@@ -448,17 +457,23 @@ class BusinessAccountViewModel(application: Application) : AndroidViewModel(appl
     private val database = DokanDatabase.getDatabase(application)
     private val dailyBusinessDao = database.dailyBusinessDao()
     private val monthlyStockDao = database.monthlyStockDao()
+    private val transactionDao = database.transactionDao()
 
-    val allTimeCashSummary: StateFlow<AllTimeCashSummary> = dailyBusinessDao.getAllEntriesFlow()
-        .map { entries ->
-            BusinessDateUtils.calculateAllTimeCash(entries)
-        }.flowOn(Dispatchers.Default)
-         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AllTimeCashSummary())
+    val allTimeCashSummary: StateFlow<AllTimeCashSummary> = combine(
+        dailyBusinessDao.getAllEntriesFlow(),
+        transactionDao.getAllTransactionsFlow()
+    ) { entries, transactions ->
+        BusinessDateUtils.calculateAllTimeCash(entries, transactions)
+    }.flowOn(Dispatchers.Default)
+     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AllTimeCashSummary())
 
     fun setOpeningCashBalance(amount: Long, onComplete: () -> Unit = {}) {
         viewModelScope.launch(Dispatchers.IO) {
             val entries = dailyBusinessDao.getAllEntries()
-            val openingEntry = entries.find { it.entryType == "CASH_IN" && (it.note == "প্রারম্ভিক নগদ" || it.note?.contains("প্রারম্ভিক") == true) }
+            val cashInEntries = entries.filter { it.entryType == "CASH_IN" }
+            val openingEntry = cashInEntries.find { it.note?.contains("প্রারম্ভিক") == true }
+                ?: cashInEntries.minWithOrNull(compareBy<DailyBusinessEntryEntity> { it.dateMillis }.thenBy { it.id })
+
             if (openingEntry != null) {
                 dailyBusinessDao.updateEntry(openingEntry.copy(amountTaka = amount))
             } else {
@@ -567,13 +582,8 @@ class BusinessAccountViewModel(application: Application) : AndroidViewModel(appl
     }.flowOn(Dispatchers.Default)
      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val currentStock: StateFlow<MonthlyStockEntity?> = currentDateRange.flatMapLatest { range ->
-        monthlyStockDao.getStockForMonthFlow(range.yearMonthKey)
-    }.flowOn(Dispatchers.Default)
-     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-
-    val currentSummary: StateFlow<BusinessSummary> = combine(currentEntries, currentStock) { entries, stock ->
-        BusinessDateUtils.calculateSummary(entries, stock)
+    val currentSummary: StateFlow<BusinessSummary> = currentEntries.map { entries ->
+        BusinessDateUtils.calculateSummary(entries, null)
     }.flowOn(Dispatchers.Default)
      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), BusinessSummary())
 
@@ -582,8 +592,8 @@ class BusinessAccountViewModel(application: Application) : AndroidViewModel(appl
     }.flowOn(Dispatchers.Default)
      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val previousSummary: StateFlow<BusinessSummary> = combine(previousEntries, currentStock) { entries, stock ->
-        BusinessDateUtils.calculateSummary(entries, stock)
+    val previousSummary: StateFlow<BusinessSummary> = previousEntries.map { entries ->
+        BusinessDateUtils.calculateSummary(entries, null)
     }.flowOn(Dispatchers.Default)
      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), BusinessSummary())
 

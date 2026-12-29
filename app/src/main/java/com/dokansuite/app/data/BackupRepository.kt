@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,12 +84,42 @@ class BackupRepository(
 
     fun parseAndValidateBackup(jsonString: String): Result<DokanKhataBackup> {
         return try {
+            val jsonElement = json.parseToJsonElement(jsonString)
+            if (jsonElement !is JsonObject) {
+                return Result.failure(
+                    IllegalArgumentException("ফাইলটি সঠিক ব্যাকআপ ফাইল নয় বা ফাইলটি ক্ষতিগ্রস্ত।")
+                )
+            }
+            val jsonObj = jsonElement.jsonObject
+            if (!jsonObj.containsKey("formatVersion") || !jsonObj.containsKey("exportDateMillis")) {
+                return Result.failure(
+                    IllegalArgumentException("ফাইলটি সঠিক ব্যাকআপ ফাইল নয় বা ফাইলটি ক্ষতিগ্রস্ত।")
+                )
+            }
+
             val backup = json.decodeFromString<DokanKhataBackup>(jsonString)
             if (backup.formatVersion > CURRENT_FORMAT_VERSION) {
                 return Result.failure(
                     IllegalArgumentException("এই ব্যাকআপ ফাইলটি অ্যাপের নতুন সংস্করণে তৈরি করা হয়েছে (ভার্সন ${backup.formatVersion})। অনুগ্রহ করে অ্যাপটি আপডেট করুন।")
                 )
             }
+
+            if (jsonObj.containsKey("recordCounts")) {
+                val counts = backup.recordCounts
+                val matches = counts.customersCount == backup.customers.size &&
+                        counts.transactionsCount == backup.transactions.size &&
+                        counts.productsCount == backup.products.size &&
+                        counts.purchaseListsCount == backup.purchaseLists.size &&
+                        counts.purchaseListItemsCount == backup.purchaseListItems.size &&
+                        counts.dailyBusinessEntriesCount == backup.dailyBusinessEntries.size &&
+                        counts.monthlyStocksCount == backup.monthlyStocks.size
+                if (!matches) {
+                    return Result.failure(
+                        IllegalArgumentException("ফাইলটি সঠিক ব্যাকআপ ফাইল নয় বা ফাইলটি ক্ষতিগ্রস্ত।")
+                    )
+                }
+            }
+
             Result.success(backup)
         } catch (_: Exception) {
             Result.failure(
@@ -145,13 +177,17 @@ class BackupRepository(
             }
 
             backup.appSettings?.let { settings ->
-                settingsRepository.restoreAppSettings(
-                    AppSettingsData(
-                        storeName = settings.storeName,
-                        darkMode = settings.darkMode,
-                        customUnits = settings.customUnits
+                try {
+                    settingsRepository.restoreAppSettings(
+                        AppSettingsData(
+                            storeName = settings.storeName,
+                            darkMode = settings.darkMode,
+                            customUnits = settings.customUnits
+                        )
                     )
-                )
+                } catch (_: Exception) {
+                    // Settings fail gracefully without crashing or invalidating committed database restoration
+                }
             }
 
             Result.success(Unit)

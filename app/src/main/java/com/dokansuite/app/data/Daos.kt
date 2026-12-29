@@ -81,7 +81,10 @@ interface CustomerDao {
     @Query("DELETE FROM customers")
     suspend fun deleteAllCustomers()
 
-    @Query("DELETE FROM customers WHERE isDummy = 1")
+    @Query("UPDATE customers SET isDummy = 0 WHERE isDummy = 1 AND id IN (SELECT DISTINCT customerId FROM transactions WHERE isDummy = 0)")
+    suspend fun unmarkDummyCustomersWithRealTransactions()
+
+    @Query("DELETE FROM customers WHERE isDummy = 1 AND id NOT IN (SELECT DISTINCT customerId FROM transactions WHERE isDummy = 0)")
     suspend fun deleteDummyCustomers()
 }
 
@@ -223,7 +226,13 @@ interface PurchaseListDao {
     @Query("DELETE FROM purchase_list_items")
     suspend fun deleteAllPurchaseListItems()
 
-    @Query("DELETE FROM purchase_lists WHERE isDummy = 1")
+    @Query("DELETE FROM purchase_list_items WHERE isDummy = 1")
+    suspend fun deleteDummyPurchaseListItems()
+
+    @Query("UPDATE purchase_lists SET isDummy = 0 WHERE isDummy = 1 AND id IN (SELECT DISTINCT listId FROM purchase_list_items WHERE isDummy = 0)")
+    suspend fun unmarkDummyPurchaseListsWithRealItems()
+
+    @Query("DELETE FROM purchase_lists WHERE isDummy = 1 AND id NOT IN (SELECT DISTINCT listId FROM purchase_list_items WHERE isDummy = 0)")
     suspend fun deleteDummyPurchaseLists()
 
 

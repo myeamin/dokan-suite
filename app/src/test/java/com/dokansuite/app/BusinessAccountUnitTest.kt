@@ -140,6 +140,21 @@ class BusinessAccountUnitTest {
     }
 
     @Test
+    fun testCalculateAllTimeCash_includesCustomerPaymentTransactions() {
+        val entries = listOf(
+            DailyBusinessEntryEntity(dateMillis = 1000L, entryType = "CASH_IN", amountTaka = 10000L, note = "প্রারম্ভিক নগদ"),
+            DailyBusinessEntryEntity(dateMillis = 2000L, entryType = "PURCHASE", amountTaka = 5000L)
+        )
+        val customerTransactions = listOf(
+            com.dokansuite.app.data.TransactionEntity(id = 1L, customerId = 1L, type = "DUE", amountTaka = 2000L, dateMillis = 1500L),
+            com.dokansuite.app.data.TransactionEntity(id = 2L, customerId = 1L, type = "PAYMENT", amountTaka = 1500L, dateMillis = 2500L)
+        )
+
+        val summary = BusinessDateUtils.calculateAllTimeCash(entries, customerTransactions)
+        assertEquals(6500L, summary.cashInHand)
+    }
+
+    @Test
     fun testUserScenarioSalesPurchasesAndInvestment() {
         val entries = listOf(
             DailyBusinessEntryEntity(id = 1L, dateMillis = 1000L, entryType = "CASH_IN", amountTaka = 15000L),
