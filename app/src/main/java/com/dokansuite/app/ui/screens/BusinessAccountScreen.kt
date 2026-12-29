@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -1050,11 +1051,12 @@ fun BusinessBarChart(chartData: List<ChartBarData>) {
     }
 
     val density = LocalDensity.current
-    val textColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
+    val isDark = isSystemInDarkTheme()
+    val salesTextColor = if (isDark) Color(0xFF81C784).toArgb() else Color(0xFF2E7D32).toArgb()
+    val purTextColor = if (isDark) Color(0xFFFFB74D).toArgb() else Color(0xFFE65100).toArgb()
 
-    val textPaint = remember(density, textColor) {
+    val textPaint = remember(density) {
         Paint().apply {
-            color = textColor
             textSize = density.density * 9.5f // ~9.5sp
             textAlign = Paint.Align.CENTER
             isAntiAlias = true
@@ -1065,15 +1067,15 @@ fun BusinessBarChart(chartData: List<ChartBarData>) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(95.dp)
-                .padding(top = 8.dp, bottom = 2.dp)
+                .height(100.dp)
+                .padding(top = 4.dp, bottom = 2.dp)
         ) {
             val width = size.width
             val height = size.height
             val barCount = chartData.size
             val sectionWidth = width / barCount
             val minBarHeightPx = 6.dp.toPx()
-            val topReservedPx = 36.dp.toPx()
+            val topReservedPx = 38.dp.toPx()
             val bottomPadPx = 4.dp.toPx()
             val chartAreaHeight = height - topReservedPx - bottomPadPx
 
@@ -1153,30 +1155,28 @@ fun BusinessBarChart(chartData: List<ChartBarData>) {
                         val textHeight = maxOf(salesTextSize, purTextSize)
                         val lineSpace = textHeight + 2.dp.toPx()
 
-                        val salesIsLower = salesBarTop >= purBarTop
-                        val lowerBarTop = if (salesIsLower) salesBarTop else purBarTop
+                        val tallerBarTop = minOf(salesBarTop, purBarTop)
+                        val bottomY = tallerBarTop - 3.dp.toPx()
+                        val topY = bottomY - lineSpace
 
-                        val lowerY = lowerBarTop - 3.dp.toPx()
-                        val higherY = lowerY - lineSpace
-
-                        val salesY = if (salesIsLower) lowerY else higherY
-                        val purY = if (salesIsLower) higherY else lowerY
-
-                        textPaint.textSize = salesTextSize
-                        drawContext.canvas.nativeCanvas.drawText(
-                            salesText,
-                            xCenter,
-                            salesY,
-                            textPaint
-                        )
+                        textPaint.color = purTextColor
                         textPaint.textSize = purTextSize
                         drawContext.canvas.nativeCanvas.drawText(
                             purText,
                             xCenter,
-                            purY,
+                            topY,
+                            textPaint
+                        )
+                        textPaint.color = salesTextColor
+                        textPaint.textSize = salesTextSize
+                        drawContext.canvas.nativeCanvas.drawText(
+                            salesText,
+                            xCenter,
+                            bottomY,
                             textPaint
                         )
                     } else {
+                        textPaint.color = salesTextColor
                         textPaint.textSize = salesTextSize
                         drawContext.canvas.nativeCanvas.drawText(
                             salesText,
@@ -1184,6 +1184,7 @@ fun BusinessBarChart(chartData: List<ChartBarData>) {
                             salesBarTop - 3.dp.toPx(),
                             textPaint
                         )
+                        textPaint.color = purTextColor
                         textPaint.textSize = purTextSize
                         drawContext.canvas.nativeCanvas.drawText(
                             purText,
@@ -1194,6 +1195,7 @@ fun BusinessBarChart(chartData: List<ChartBarData>) {
                     }
                 } else if (hasSales) {
                     val salesCenterX = salesX + singleBarWidth / 2f
+                    textPaint.color = salesTextColor
                     textPaint.textSize = salesTextSize
                     drawContext.canvas.nativeCanvas.drawText(
                         salesText,
@@ -1203,6 +1205,7 @@ fun BusinessBarChart(chartData: List<ChartBarData>) {
                     )
                 } else if (hasPur) {
                     val purCenterX = purX + singleBarWidth / 2f
+                    textPaint.color = purTextColor
                     textPaint.textSize = purTextSize
                     drawContext.canvas.nativeCanvas.drawText(
                         purText,
