@@ -1078,7 +1078,7 @@ fun BusinessBarChart(chartData: List<ChartBarData>) {
             val chartAreaHeight = height - topReservedPx - bottomPadPx
 
             val baseTextSize = density.density * 9.5f
-            val maxAllowedWidth = sectionWidth * 0.95f
+            val maxLabelWidth = sectionWidth * 0.95f
 
             chartData.forEachIndexed { idx, bar ->
                 val xCenter = sectionWidth * idx + sectionWidth / 2f
@@ -1089,9 +1089,7 @@ fun BusinessBarChart(chartData: List<ChartBarData>) {
                 val purH = if (bar.purchases > 0L) maxOf((bar.purchases.toFloat() / maxVal) * chartAreaHeight, minBarHeightPx) else 0f
 
                 val salesX = xCenter - barGroupWidth / 2f
-                val salesCenterX = salesX + singleBarWidth / 2f
                 val purX = salesX + singleBarWidth
-                val purCenterX = purX + singleBarWidth / 2f
 
                 var salesText = ""
                 var salesWidth = 0f
@@ -1100,8 +1098,8 @@ fun BusinessBarChart(chartData: List<ChartBarData>) {
                     salesText = BanglaUtils.formatTaka(bar.sales)
                     textPaint.textSize = baseTextSize
                     salesWidth = textPaint.measureText(salesText)
-                    if (salesWidth > maxAllowedWidth) {
-                        salesTextSize = baseTextSize * (maxAllowedWidth / salesWidth)
+                    if (salesWidth > maxLabelWidth) {
+                        salesTextSize = baseTextSize * (maxLabelWidth / salesWidth)
                         textPaint.textSize = salesTextSize
                         salesWidth = textPaint.measureText(salesText)
                     }
@@ -1114,8 +1112,8 @@ fun BusinessBarChart(chartData: List<ChartBarData>) {
                     purText = BanglaUtils.formatTaka(bar.purchases)
                     textPaint.textSize = baseTextSize
                     purWidth = textPaint.measureText(purText)
-                    if (purWidth > maxAllowedWidth) {
-                        purTextSize = baseTextSize * (maxAllowedWidth / purWidth)
+                    if (purWidth > maxLabelWidth) {
+                        purTextSize = baseTextSize * (maxLabelWidth / purWidth)
                         textPaint.textSize = purTextSize
                         purWidth = textPaint.measureText(purText)
                     }
@@ -1124,51 +1122,92 @@ fun BusinessBarChart(chartData: List<ChartBarData>) {
                 val salesBarTop = height - bottomPadPx - salesH
                 val purBarTop = height - bottomPadPx - purH
 
-                var salesY = salesBarTop - 3.dp.toPx()
-                var purY = purBarTop - 3.dp.toPx()
+                if (bar.sales > 0L) {
+                    drawRect(
+                        color = Color(0xFF4CAF50),
+                        topLeft = Offset(salesX, salesBarTop),
+                        size = Size(singleBarWidth - 2.dp.toPx(), salesH)
+                    )
+                }
+                if (bar.purchases > 0L) {
+                    drawRect(
+                        color = Color(0xFFFF9800),
+                        topLeft = Offset(purX, purBarTop),
+                        size = Size(singleBarWidth - 2.dp.toPx(), purH)
+                    )
+                }
 
-                if (bar.sales > 0L && bar.purchases > 0L) {
+                val hasSales = bar.sales > 0L
+                val hasPur = bar.purchases > 0L
+
+                if (hasSales && hasPur) {
+                    val salesCenterX = salesX + singleBarWidth / 2f
+                    val purCenterX = purX + singleBarWidth / 2f
                     val salesLeft = salesCenterX - salesWidth / 2f
                     val salesRight = salesCenterX + salesWidth / 2f
                     val purLeft = purCenterX - purWidth / 2f
                     val purRight = purCenterX + purWidth / 2f
                     val collide = salesRight > purLeft && purRight > salesLeft
-                    if (collide) {
-                        val lineSpace = maxOf(salesTextSize, purTextSize) + 2.dp.toPx()
-                        if (salesY >= purY) {
-                            purY = minOf(purY, salesY - lineSpace)
-                        } else {
-                            salesY = minOf(salesY, purY - lineSpace)
-                        }
-                    }
-                }
 
-                if (bar.sales > 0L) {
-                    drawRect(
-                        color = Color(0xFF4CAF50),
-                        topLeft = Offset(salesX, height - bottomPadPx - salesH),
-                        size = Size(singleBarWidth - 2.dp.toPx(), salesH)
-                    )
+                    if (collide) {
+                        val textHeight = maxOf(salesTextSize, purTextSize)
+                        val lineSpace = textHeight + 2.dp.toPx()
+
+                        val salesIsLower = salesBarTop >= purBarTop
+                        val lowerBarTop = if (salesIsLower) salesBarTop else purBarTop
+
+                        val lowerY = lowerBarTop - 3.dp.toPx()
+                        val higherY = lowerY - lineSpace
+
+                        val salesY = if (salesIsLower) lowerY else higherY
+                        val purY = if (salesIsLower) higherY else lowerY
+
+                        textPaint.textSize = salesTextSize
+                        drawContext.canvas.nativeCanvas.drawText(
+                            salesText,
+                            xCenter,
+                            salesY,
+                            textPaint
+                        )
+                        textPaint.textSize = purTextSize
+                        drawContext.canvas.nativeCanvas.drawText(
+                            purText,
+                            xCenter,
+                            purY,
+                            textPaint
+                        )
+                    } else {
+                        textPaint.textSize = salesTextSize
+                        drawContext.canvas.nativeCanvas.drawText(
+                            salesText,
+                            salesCenterX,
+                            salesBarTop - 3.dp.toPx(),
+                            textPaint
+                        )
+                        textPaint.textSize = purTextSize
+                        drawContext.canvas.nativeCanvas.drawText(
+                            purText,
+                            purCenterX,
+                            purBarTop - 3.dp.toPx(),
+                            textPaint
+                        )
+                    }
+                } else if (hasSales) {
+                    val salesCenterX = salesX + singleBarWidth / 2f
                     textPaint.textSize = salesTextSize
                     drawContext.canvas.nativeCanvas.drawText(
                         salesText,
                         salesCenterX,
-                        salesY,
+                        salesBarTop - 3.dp.toPx(),
                         textPaint
                     )
-                }
-
-                if (bar.purchases > 0L) {
-                    drawRect(
-                        color = Color(0xFFFF9800),
-                        topLeft = Offset(purX, height - bottomPadPx - purH),
-                        size = Size(singleBarWidth - 2.dp.toPx(), purH)
-                    )
+                } else if (hasPur) {
+                    val purCenterX = purX + singleBarWidth / 2f
                     textPaint.textSize = purTextSize
                     drawContext.canvas.nativeCanvas.drawText(
                         purText,
                         purCenterX,
-                        purY,
+                        purBarTop - 3.dp.toPx(),
                         textPaint
                     )
                 }
