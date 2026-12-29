@@ -22,9 +22,10 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dokansuite.app.AmountEvalResult
+import com.dokansuite.app.AmountEvaluator
 import com.dokansuite.app.BanglaUtils
 import com.dokansuite.app.ui.components.*
 import com.dokansuite.app.viewmodel.CustomerDetailViewModel
@@ -64,10 +65,11 @@ fun AddEditTransactionScreen(
     var isError by remember { mutableStateOf(false) }
 
     val saveAction = {
-        val amount = BanglaUtils.parseInputNumber(amountInput.text)
-        if (amount <= 0) {
+        val evalResult = AmountEvaluator.evaluate(amountInput.text)
+        if (evalResult !is AmountEvalResult.Success || evalResult.amount <= 0) {
             isError = true
         } else {
+            val amount = evalResult.amount
             if (existingTransaction != null) {
                 viewModel.updateTransaction(
                     existingTransaction.copy(
@@ -196,11 +198,13 @@ fun AddEditTransactionScreen(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                AppTextFieldValue(
+                AmountCalculatorTextField(
                     value = amountInput,
                     onValueChange = {
                         amountInput = it
-                        if (it.text.isNotBlank() && BanglaUtils.parseInputNumber(it.text) > 0) isError = false
+                        if (it.text.isNotBlank() && AmountEvaluator.evaluate(it.text) is AmountEvalResult.Success) {
+                            isError = false
+                        }
                     },
                     placeholder = "450",
                     leadingIcon = {
@@ -211,9 +215,9 @@ fun AddEditTransactionScreen(
                             modifier = Modifier.padding(start = 12.dp)
                         )
                     },
-                    isError = isError,
-                    errorMessage = if (isError) "সঠিক টাকার পরিমাণ লিখুন" else null,
-                    modifier = Modifier.focusRequester(focusRequester),
+                    isExternalError = isError,
+                    externalErrorMessage = if (isError) "সঠিক টাকার পরিমাণ লিখুন" else null,
+                    focusRequester = focusRequester,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Decimal,
                         imeAction = ImeAction.Next

@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dokansuite.app.AmountEvalResult
+import com.dokansuite.app.AmountEvaluator
 import com.dokansuite.app.BanglaUtils
 import com.dokansuite.app.data.DailyBusinessEntryEntity
 import com.dokansuite.app.ui.components.*
@@ -1457,8 +1459,9 @@ fun AddEditBusinessEntryDialog(
     val focusRequesterNote = remember { FocusRequester() }
     rememberAutoShowKeyboard(focusRequesterAmount)
 
-    val parsedAmount = BanglaUtils.parseInputNumber(amountInput.text)
-    val isConfirmEnabled = parsedAmount > 0L
+    val evalResult = remember(amountInput.text) { AmountEvaluator.evaluate(amountInput.text) }
+    val parsedAmount = (evalResult as? AmountEvalResult.Success)?.amount ?: 0L
+    val isConfirmEnabled = evalResult is AmountEvalResult.Success && parsedAmount > 0L
 
     AppDialog(
         onDismissRequest = onDismiss,
@@ -1467,7 +1470,7 @@ fun AddEditBusinessEntryDialog(
         dismissText = "বাতিল",
         isConfirmEnabled = isConfirmEnabled,
         onConfirm = {
-            if (parsedAmount > 0L) {
+            if (isConfirmEnabled) {
                 onSave(
                     dateMillis,
                     selectedType,
@@ -1486,18 +1489,14 @@ fun AddEditBusinessEntryDialog(
         Spacer(modifier = Modifier.height(4.dp))
 
         // 2. Amount Field directly under chips
-        AppTextFieldValue(
+        AmountCalculatorTextField(
             value = amountInput,
             onValueChange = { newVal ->
-                val text = newVal.text
-                if (text.isEmpty() || (text.all { it.isDigit() || it == '.' } && text.count { it == '.' } <= 1)) {
-                    amountInput = newVal
-                }
+                amountInput = newVal
             },
             label = "টাকার পরিমাণ (৳)",
             placeholder = "যেমন: ৫০০",
-            singleLine = true,
-            modifier = Modifier.focusRequester(focusRequesterAmount),
+            focusRequester = focusRequesterAmount,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Decimal,
                 imeAction = ImeAction.Next
@@ -1523,7 +1522,7 @@ fun AddEditBusinessEntryDialog(
             ),
             keyboardActions = KeyboardActions(
                 onDone = {
-                    if (parsedAmount > 0L) {
+                    if (isConfirmEnabled) {
                         onSave(
                             dateMillis,
                             selectedType,
